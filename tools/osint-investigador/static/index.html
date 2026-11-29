@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSINT Investigador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Source+Sans+3:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="3" y="5" width="20" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12h10M8 17h10M8 22h6" stroke="currentColor" stroke-width="2"/><circle cx="23" cy="20" r="5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/><path d="m26.5 23.5 3 3" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <span>OSINT <b>Investigador</b></span>
+  </div>
+  <span class="tag">Fuentes abiertas · uso lícito</span>
+</header>
+
+<main class="layout">
+  <aside class="panel" aria-label="Nueva investigación">
+    <form id="form" novalidate>
+      <fieldset class="kinds">
+        <legend>Sujeto</legend>
+        <label><input type="radio" name="kind" value="company" checked><span>Empresa</span></label>
+        <label><input type="radio" name="kind" value="institution"><span>Institución</span></label>
+        <label><input type="radio" name="kind" value="person"><span>Persona</span></label>
+      </fieldset>
+
+      <label class="field">Nombre público
+        <input id="name" name="name" required autocomplete="off" placeholder="Ej.: Telefónica S.A.">
+      </label>
+
+      <div class="row2">
+        <label class="field org-only">Dominio <small>opcional</small>
+          <input id="domain" name="domain" placeholder="empresa.com" autocomplete="off">
+        </label>
+        <label class="field">Usuario <small>opcional</small>
+          <input id="username" name="username" placeholder="@usuario" autocomplete="off">
+        </label>
+      </div>
+      <label class="field">País <small>ISO-2, opcional</small>
+        <input id="country" name="country" maxlength="2" placeholder="ES, MX, CO…" autocomplete="off">
+      </label>
+
+      <label class="field">Finalidad
+        <select id="purpose" name="purpose" required><option value="">Selecciona…</option></select>
+      </label>
+      <label class="field">Contexto <small>queda en el registro de auditoría</small>
+        <textarea id="notes" name="notes" rows="2" maxlength="500" placeholder="Ej.: evaluación de proveedor antes de firmar contrato marco"></textarea>
+      </label>
+
+      <label class="ack"><input type="checkbox" id="ack" name="ack">
+        <span>Uso la información con una finalidad legítima, respeto la normativa de protección de datos y las condiciones de cada plataforma, y no la usaré para acosar, discriminar ni vigilar.</span>
+      </label>
+
+      <p id="error" class="error" role="alert" hidden></p>
+      <button type="submit" id="go">Abrir expediente</button>
+    </form>
+
+    <section class="history">
+      <h3>Registro de auditoría</h3>
+      <ol id="history"><li class="muted">Sin consultas todavía.</li></ol>
+    </section>
+  </aside>
+
+  <section id="out" class="out" aria-live="polite">
+    <div class="intro">
+      <h1>Investiga lo que ya es público, y deja constancia de por qué.</h1>
+      <p>La app consulta en paralelo registros mercantiles (GLEIF, OpenCorporates, SEC), bases de conocimiento (Wikidata, Wikipedia), fuentes académicas (OpenAlex, ROR, ORCID), prensa (GDELT), redes con API abierta (Bluesky, Mastodon, GitHub) e infraestructura de dominio (RDAP, certificados, Internet Archive). LinkedIn, X, Instagram y similares no se raspan: recibes los enlaces de búsqueda para revisarlos tú.</p>
+      <div class="examples">
+        <span>Probar con:</span>
+        <button type="button" data-ex='{"kind":"company","name":"Inditex","domain":"inditex.com","country":"ES","purpose":"due_diligence"}'>Inditex</button>
+        <button type="button" data-ex='{"kind":"institution","name":"Universidad de Chile","domain":"uchile.cl","country":"CL","purpose":"academico"}'>Universidad de Chile</button>
+        <button type="button" data-ex='{"kind":"company","name":"Grupo Bimbo","domain":"grupobimbo.com","country":"MX","purpose":"contraparte"}'>Grupo Bimbo</button>
+      </div>
+      <ul class="rules">
+        <li><b>Persona física:</b> solo su faceta pública o profesional. Sin domicilios, familiares, teléfonos ni datos sensibles.</li>
+        <li><b>Sin identificadores:</b> no se busca por DNI, CURP, teléfono, correo o IP.</li>
+        <li><b>Trazabilidad:</b> cada dato lleva fuente, enlace y hora de consulta.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<template id="tpl-finding">
+  <article class="finding">
+    <header>
+      <a class="f-title" target="_blank" rel="noopener noreferrer"></a>
+      <span class="f-src"></span>
+    </header>
+    <p class="f-sum"></p>
+    <dl class="f-facts"></dl>
+    <footer>
+      <label><input type="checkbox" class="f-ok"> Verificado</label>
+      <label title="Homónimo o irrelevante: se excluye del informe"><input type="checkbox" class="f-drop"> Descartar</label>
+      <time class="f-time"></time>
+    </footer>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
