@@ -20,7 +20,6 @@ python3 -m unittest discover -s tests   # pruebas (sin red)
 | Prensa | GDELT (12 meses), Hacker News | todos |
 | Social con API abierta | Bluesky, Mastodon, GitHub | todos |
 | Dominio | RDAP, crt.sh (certificados TLS), Internet Archive | empresas / instituciones |
-
 | Vehículos (por VIN) | Decodificación local ISO 3779 con dígito de control, NHTSA vPIC, llamadas a revisión, quejas y estrellas NCAP | vehículos |
 | Vehículos (por placa) | DVLA\* (Reino Unido) | vehículos con placa GB |
 
