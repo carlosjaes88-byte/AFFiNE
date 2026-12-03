@@ -27,6 +27,8 @@ class Subject:
     username: str = ""
     country: str = ""
     lang: str = "es"
+    vin: str = ""
+    plate: str = ""
 
 
 @dataclass

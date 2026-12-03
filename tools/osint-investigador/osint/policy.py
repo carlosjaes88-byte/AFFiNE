@@ -17,7 +17,13 @@ PURPOSES = {
     "seleccion": "Selección de personal con consentimiento del candidato",
     "seguridad": "Evaluación de exposición de activos propios",
     "contraparte": "Verificación de una contraparte antes de contratar",
+    "compra_vehiculo": "Verificación de un vehículo antes de comprarlo",
+    "flota": "Gestión o auditoría de flota propia",
+    "siniestro": "Peritaje o gestión de un siniestro (aseguradora, taller, perito)",
 }
+
+VEHICLE_ONLY = {"compra_vehiculo", "flota", "siniestro"}
+VEHICLE_ALLOWED = VEHICLE_ONLY | {"due_diligence", "kyc", "periodismo", "contraparte"}
 
 # Identificadores que convierten la búsqueda en perfilado de un particular.
 SENSITIVE_ID_PATTERNS = [
@@ -33,13 +39,17 @@ SENSITIVE_ID_PATTERNS = [
 BLOCKED_INTENT = re.compile(
     r"d[oó]nde vive|direcci[oó]n (de su )?casa|domicilio particular|ubicaci[oó]n actual|"
     r"rastrear|seguir a|localizar a|contrase[ñn]a|password|hijos? de|novi[oa] de|"
-    r"menor de edad|ex pareja|expareja",
+    r"menor de edad|ex pareja|expareja|"
+    r"(qui[eé]n es el|nombre del|datos del|identificar al) (due[ñn]o|propietario|titular|conductor)|"
+    r"a nombre de qui[eé]n",
     re.I,
 )
 
 NAME_RE = re.compile(r"^[\w\s.,'&()\-/ÁÉÍÓÚÜÑáéíóúüñ]{2,120}$", re.U)
 DOMAIN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 USER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,39}$")
+VIN_RE = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
+PLATE_RE = re.compile(r"^[A-Z0-9]{2,10}$")
 
 
 class PolicyError(ValueError):
@@ -54,8 +64,12 @@ def normalize_domain(value: str) -> str:
 
 def validate(payload: dict) -> dict:
     kind = payload.get("kind")
-    if kind not in ("person", "company", "institution"):
-        raise PolicyError("Elige el tipo de sujeto: persona, empresa o institución.")
+    if kind not in ("person", "company", "institution", "vehicle"):
+        raise PolicyError("Elige el tipo de sujeto: persona, empresa, institución o vehículo.")
+    if kind == "vehicle":
+        return validate_vehicle(payload)
+    if payload.get("purpose") in VEHICLE_ONLY:
+        raise PolicyError("Esa finalidad solo aplica a vehículos.")
 
     name = str(payload.get("name", "")).strip()
     purpose = payload.get("purpose")
@@ -97,6 +111,47 @@ def validate(payload: dict) -> dict:
 
     return {"kind": kind, "name": name, "purpose": purpose, "notes": notes,
             "domain": domain, "username": username, "country": country}
+
+
+def validate_vehicle(payload: dict) -> dict:
+    purpose = payload.get("purpose")
+    notes = str(payload.get("notes", "")).strip()[:500]
+    vin = re.sub(r"[\s-]", "", str(payload.get("vin", ""))).upper()
+    plate = re.sub(r"[\s-]", "", str(payload.get("plate", ""))).upper()
+    country = str(payload.get("country", "")).strip().upper()[:2]
+    if country == "UK":
+        country = "GB"
+
+    if purpose not in VEHICLE_ALLOWED:
+        raise PolicyError("Declara una finalidad válida para vehículos (compra, flota, siniestro, "
+                          "debida diligencia, cumplimiento, periodismo o contraparte).")
+    if not payload.get("ack"):
+        raise PolicyError("Debes aceptar las condiciones de uso lícito.")
+    if not vin and not plate:
+        raise PolicyError("Indica el VIN (número de bastidor / NIV) o la placa del vehículo.")
+    if vin and not VIN_RE.match(vin):
+        raise PolicyError("El VIN debe tener 17 caracteres, sin las letras I, O ni Q.")
+    if plate and not PLATE_RE.match(plate):
+        raise PolicyError("La placa solo admite letras y números (2 a 10 caracteres).")
+    if BLOCKED_INTENT.search(notes):
+        raise PolicyError(
+            "Esta herramienta verifica el estado del vehículo, no identifica ni localiza a su "
+            "propietario o conductor. Ese dato solo lo entrega el registro oficial a quien "
+            "acredite interés legítimo, o una autoridad."
+        )
+    for pattern, label in SENSITIVE_ID_PATTERNS[:6]:
+        if pattern.search(notes):
+            raise PolicyError(f"El contexto parece contener {label}. No incluyas datos personales.")
+    return {"kind": "vehicle", "name": vin or plate, "purpose": purpose, "notes": notes,
+            "domain": "", "username": "", "country": country, "vin": vin, "plate": plate}
+
+
+VEHICLE_NOTICE = (
+    "Depuración del vehículo, no de su propietario. Los datos del titular están protegidos "
+    "y solo se obtienen del registro oficial con interés legítimo acreditado (p. ej. compraventa "
+    "con su consentimiento) o por orden de autoridad. Las llamadas a revisión, quejas y "
+    "calificaciones de NHTSA se refieren al modelo vendido en EE. UU., no a esta unidad."
+)
 
 
 PERSON_NOTICE = (

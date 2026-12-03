@@ -30,6 +30,25 @@ def build_url(base: str, params: dict | None = None) -> str:
     return f"{base}?{urllib.parse.urlencode(params, safe=':[]')}"
 
 
+def post_json(url: str, body: dict, headers: dict | None = None, timeout: float = 12.0):
+    req_headers = {"User-Agent": DEFAULT_UA, "Accept": "application/json",
+                   "Content-Type": "application/json"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=req_headers,
+                                 method="POST")
+    host = urllib.parse.urlsplit(url).netloc
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as e:
+        raise FetchError(f"HTTP {e.code} en {host}") from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise FetchError(f"Sin conexión con {host}: {e}") from e
+    except json.JSONDecodeError as e:
+        raise FetchError("Respuesta no es JSON válido") from e
+
+
 def get_json(
     url: str,
     params: dict | None = None,

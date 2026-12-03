@@ -25,13 +25,23 @@
         <label><input type="radio" name="kind" value="company" checked><span>Empresa</span></label>
         <label><input type="radio" name="kind" value="institution"><span>Institución</span></label>
         <label><input type="radio" name="kind" value="person"><span>Persona</span></label>
+        <label><input type="radio" name="kind" value="vehicle"><span>Vehículo</span></label>
       </fieldset>
 
-      <label class="field">Nombre público
+      <div class="veh-only stack">
+        <label class="field">VIN / NIV / bastidor <small>17 caracteres</small>
+          <input id="vin" name="vin" maxlength="20" placeholder="1HGCM82633A004352" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">Placa <small>opcional</small>
+          <input id="plate" name="plate" maxlength="12" placeholder="ABC123" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+
+      <label class="field not-veh">Nombre público
         <input id="name" name="name" required autocomplete="off" placeholder="Ej.: Telefónica S.A.">
       </label>
 
-      <div class="row2">
+      <div class="row2 not-veh">
         <label class="field org-only">Dominio <small>opcional</small>
           <input id="domain" name="domain" placeholder="empresa.com" autocomplete="off">
         </label>
@@ -40,7 +50,7 @@
         </label>
       </div>
       <label class="field">País <small>ISO-2, opcional</small>
-        <input id="country" name="country" maxlength="2" placeholder="ES, MX, CO…" autocomplete="off">
+        <input id="country" name="country" maxlength="2" placeholder="ES, MX, CO, GB…" autocomplete="off">
       </label>
 
       <label class="field">Finalidad
@@ -73,10 +83,12 @@
         <button type="button" data-ex='{"kind":"company","name":"Inditex","domain":"inditex.com","country":"ES","purpose":"due_diligence"}'>Inditex</button>
         <button type="button" data-ex='{"kind":"institution","name":"Universidad de Chile","domain":"uchile.cl","country":"CL","purpose":"academico"}'>Universidad de Chile</button>
         <button type="button" data-ex='{"kind":"company","name":"Grupo Bimbo","domain":"grupobimbo.com","country":"MX","purpose":"contraparte"}'>Grupo Bimbo</button>
+        <button type="button" data-ex='{"kind":"vehicle","vin":"1HGCM82633A004352","country":"US","purpose":"compra_vehiculo"}'>VIN de ejemplo</button>
       </div>
       <ul class="rules">
         <li><b>Persona física:</b> solo su faceta pública o profesional. Sin domicilios, familiares, teléfonos ni datos sensibles.</li>
         <li><b>Sin identificadores:</b> no se busca por DNI, CURP, teléfono, correo o IP.</li>
+        <li><b>Vehículos:</b> estado del vehículo por VIN o placa (revisiones, robo, gravámenes). Nunca quién es su dueño.</li>
         <li><b>Trazabilidad:</b> cada dato lleva fuente, enlace y hora de consulta.</li>
       </ul>
     </div>

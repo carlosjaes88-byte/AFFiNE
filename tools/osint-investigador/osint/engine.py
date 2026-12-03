@@ -7,32 +7,46 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, wait
 
-from . import links, policy
+from . import links, policy, vehicle
 from .connectors import CONNECTORS, Subject, _now
 from .http import FetchError
 
+CONNECTORS = CONNECTORS + vehicle.VEHICLE_CONNECTORS
 MAX_WORKERS = 8
 
 
+def _env_need(c) -> str:
+    return next((p[4:] for p in c.needs.split("+") if p.startswith("env:")), "")
+
+
 def _skip_reason(c, s: Subject) -> str | None:
-    if c.needs == "domain" and not s.domain:
-        return "Indica un dominio para activar esta fuente"
-    if c.needs.startswith("env:") and not os.environ.get(c.needs[4:]):
-        return f"Requiere la variable {c.needs[4:]} (ver README)"
+    for need in c.needs.split("+") if c.needs else []:
+        if need == "domain" and not s.domain:
+            return "Indica un dominio para activar esta fuente"
+        if need == "vin" and not s.vin:
+            return "Indica el VIN (17 caracteres) para activar esta fuente"
+        if need.startswith("plate:"):
+            if not s.plate:
+                return "Indica la placa para activar esta fuente"
+            if s.country != need[6:]:
+                return f"Solo para placas de {need[6:]}"
+        if need.startswith("env:") and not os.environ.get(need[4:]):
+            return f"Requiere la variable {need[4:]} (ver README)"
     return None
 
 
 def catalog() -> list[dict]:
     return [{"id": c.id, "label": c.label, "kinds": list(c.kinds), "category": c.category,
              "needs": c.needs, "homepage": c.homepage,
-             "enabled": not (c.needs.startswith("env:") and not os.environ.get(c.needs[4:]))}
+             "enabled": not (_env_need(c) and not os.environ.get(_env_need(c)))}
             for c in CONNECTORS]
 
 
 def investigate(payload: dict, only: list[str] | None = None) -> dict:
     p = policy.validate(payload)
     s = Subject(kind=p["kind"], name=p["name"], domain=p["domain"],
-                username=p["username"], country=p["country"])
+                username=p["username"], country=p["country"],
+                vin=p.get("vin", ""), plate=p.get("plate", ""))
     started = time.time()
     sources, results = [], {}
     todo = []
@@ -81,14 +95,17 @@ def investigate(payload: dict, only: list[str] | None = None) -> dict:
     return {
         "id": uuid.uuid4().hex[:12],
         "subject": {"kind": s.kind, "name": s.name, "domain": s.domain,
-                    "username": s.username, "country": s.country},
+                    "username": s.username, "country": s.country,
+                    "vin": s.vin, "plate": s.plate},
         "purpose": {"code": p["purpose"], "label": policy.PURPOSES[p["purpose"]], "notes": p["notes"]},
         "generated_at": _now(),
         "elapsed_s": round(time.time() - started, 2),
         "sources": sources,
         "findings": findings,
-        "manual_links": links.build(s),
-        "notice": policy.PERSON_NOTICE if s.kind == "person" else "",
-        "disclaimer": ("Resultados automáticos de fuentes abiertas. Las coincidencias por nombre "
-                       "pueden ser homónimos: verifica cada dato en su fuente antes de usarlo."),
+        "manual_links": vehicle.links(s) if s.kind == "vehicle" else links.build(s),
+        "notice": {"person": policy.PERSON_NOTICE, "vehicle": policy.VEHICLE_NOTICE}.get(s.kind, ""),
+        "disclaimer": ("Resultados automáticos de fuentes abiertas. " + (
+            "Confirma que el VIN coincide físicamente con el del vehículo y su documentación."
+            if s.kind == "vehicle" else
+            "Las coincidencias por nombre pueden ser homónimos: verifica cada dato en su fuente.")),
     }

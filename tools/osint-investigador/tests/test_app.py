@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from osint import connectors, engine, policy  # noqa: E402
+from osint import connectors, engine, policy, vehicle  # noqa: E402
 from osint.http import FetchError, build_url  # noqa: E402
 
 FIXTURES = {
@@ -39,6 +39,18 @@ FIXTURES = {
                  "nameservers": [{"ldhName": "NS1.EXAMPLE.NET"}]},
     "crt.sh": [{"name_value": "www.inditex.com\n*.static.inditex.com", "not_before": "2015-01-01T00:00:00"}],
     "cdx/search": [["timestamp"], ["19970605120000"]],
+    "DecodeVinValues": {"Results": [{"Make": "HONDA", "Model": "Accord", "ModelYear": "2003",
+                                      "Manufacturer": "AMERICAN HONDA MOTOR CO., INC.", "BodyClass": "Coupe",
+                                      "DisplacementL": "3.0", "EngineCylinders": "6", "PlantCountry": "UNITED STATES (USA)",
+                                      "ErrorCode": "0", "ErrorText": "0 - VIN decoded clean."}]},
+    "recallsByVehicle": {"Count": 1, "results": [{"NHTSACampaignNumber": "03V123000", "Component": "AIR BAGS",
+                                                  "Summary": "Inflator may rupture", "Consequence": "Injury",
+                                                  "Remedy": "Replace inflator", "ReportReceivedDate": "17/01/2003"}]},
+    "complaintsByVehicle": {"count": 2, "results": [{"components": "ENGINE, AIR BAGS", "crash": True, "fire": False},
+                                                    {"components": "ENGINE", "crash": False, "fire": False}]},
+    "SafetyRatings/VehicleId": {"Results": [{"OverallRating": "4", "OverallFrontCrashRating": "5",
+                                             "RecallsCount": 1, "ComplaintsCount": 2}]},
+    "SafetyRatings/modelyear": {"Results": [{"VehicleId": 7001, "VehicleDescription": "2003 Honda Accord 2 DR"}]},
     "wayback/available": {"archived_snapshots": {"closest": {"timestamp": "20261101000000", "url": "http://web.archive.org/x"}}},
 }
 
@@ -125,6 +137,55 @@ class ConnectorTests(unittest.TestCase):
     def test_wikipedia_strips_html(self):
         res = connectors.wikipedia(connectors.Subject("company", "Inditex"))
         self.assertNotIn("<span>", res[0]["summary"])
+
+
+VIN = "1HGCM82633A004352"
+VEH = {"kind": "vehicle", "vin": VIN, "purpose": "compra_vehiculo", "ack": True}
+
+
+class VehicleTests(unittest.TestCase):
+    def test_local_decode(self):
+        d = vehicle.decode_local(VIN)
+        self.assertTrue(d["check_digit_ok"])
+        self.assertEqual(d["model_years"], [2003])
+        self.assertEqual(d["country"], "Estados Unidos")
+        self.assertIn("Honda", d["maker"])
+        self.assertEqual(vehicle.decode_local("VSSZZZ6JZ9R123456")["country"], "España")
+
+    def test_altered_vin_flagged(self):
+        bad = VIN[:8] + "5" + VIN[9:]
+        self.assertFalse(vehicle.decode_local(bad)["check_digit_ok"])
+        f = vehicle.vin_local(connectors.Subject("vehicle", bad, vin=bad))[0]
+        self.assertIn("INCORRECTO", f["facts"]["Dígito de control"])
+
+    def test_policy(self):
+        p = policy.validate({**VEH, "vin": "1hgcm8263 3a004352", "plate": "abc-123"})
+        self.assertEqual((p["vin"], p["plate"], p["name"]), (VIN, "ABC123", VIN))
+        for bad in ({"vin": "1HGCM82633A00435I"}, {"vin": "", "plate": ""}, {"purpose": "seleccion"},
+                    {"notes": "quiero saber quién es el dueño"}, {"notes": "a nombre de quién está"},
+                    {"ack": False}):
+            with self.assertRaises(policy.PolicyError, msg=bad):
+                policy.validate({**VEH, **bad})
+        with self.assertRaises(policy.PolicyError):
+            policy.validate({**BASE, "purpose": "compra_vehiculo"})
+
+    def test_vehicle_report(self):
+        with mock.patch.object(vehicle, "get_json", side_effect=fake_get_json), \
+             mock.patch.dict(os.environ, {}, clear=True):
+            rep = engine.investigate({**VEH, "country": "US"})
+        st = {s["id"]: s["status"] for s in rep["sources"]}
+        self.assertEqual(st, {"vin_local": "ok", "nhtsa_vpic": "ok", "nhtsa_safety": "ok", "dvla": "omitida"})
+        recalls = [f for f in rep["findings"] if f["type"] == "recall"]
+        self.assertEqual(recalls[0]["date"], "2003-01-17")
+        self.assertTrue(any("2 quejas" in f["title"] for f in recalls))
+        self.assertTrue(any(f["facts"].get("Global") == "4" for f in recalls))
+        self.assertIn("propietario", rep["notice"])
+        self.assertIn("Historial, robo y siniestros", [g["group"] for g in rep["manual_links"]])
+
+    def test_plate_only_skips_vin_sources(self):
+        rep = engine.investigate({**VEH, "vin": "", "plate": "AB12CDE", "country": "GB"})
+        st = {s["id"]: s["status"] for s in rep["sources"]}
+        self.assertTrue(all(v == "omitida" for v in st.values()))
 
 
 class EngineTests(unittest.TestCase):
